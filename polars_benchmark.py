@@ -4,8 +4,6 @@ import polars as pl
 import pandas as pd
 from memory_profiler import memory_usage
 
-# Importa suas funções de ETL já criadas anteriormente
-# Assumindo que elas retornam: (df, tempo_leitura, tempo_transformacao)
 from scripts.polars_eager import polars_eager
 from scripts.polars_lazy import polars_lazy
 from scripts.utils import ProcessArgs, CONFIG
@@ -15,14 +13,12 @@ def benchmark_polars(args: ProcessArgs, n_repeats: int = 3):
     resultados = []
 
     # Definimos as estratégias a serem testadas
-    # Tupla: (Nome da Estratégia, Função a executar)
     strategies = [
         ("Polars Eager", polars_eager),
         ("Polars Lazy (Streaming)", polars_lazy),
     ]
 
     # 1. WARM-UP (Aquecimento)
-    # Importante para carregar as bibliotecas do Polars e cache de disco
     print(">>> Realizando Warm-up (Polars)...")
     try:
         # Leitura simples de poucas linhas
@@ -38,7 +34,7 @@ def benchmark_polars(args: ProcessArgs, n_repeats: int = 3):
         tempos_totais = []
         picos_memoria = []
 
-        # Executa N vezes para diluir ruído
+        # Executa N vezes para diminuir ruído
         for i in range(n_repeats):
             # Limpeza pré-execução
             gc.collect()
@@ -50,7 +46,6 @@ def benchmark_polars(args: ProcessArgs, n_repeats: int = 3):
             start_time = time.time()
 
             # Execução Monitorada
-            # A função func_etl deve retornar (df, t_load, t_trans)
             mem_series, (df, t_load, t_trans) = memory_usage(
                 (func_etl, (args,), {}),  # type: ignore
                 interval=0.1,
@@ -67,9 +62,6 @@ def benchmark_polars(args: ProcessArgs, n_repeats: int = 3):
 
             # Coletamos detalhes da última rodada
             if i == n_repeats - 1:
-                linhas = (
-                    df.height
-                )  # Polars usa .height, não len() (embora len funcione)
                 final_t_load = t_load
                 final_t_trans = t_trans
 
@@ -87,10 +79,9 @@ def benchmark_polars(args: ProcessArgs, n_repeats: int = 3):
             {
                 "strategy": strategy_name,
                 "tempo_total_medio": round(avg_time, 2),
-                "tempo_leitura_ultimo": round(final_t_load, 2),
-                "tempo_transform_ultimo": round(final_t_trans, 2),
+                "tempo_leitura": round(final_t_load, 2),
+                "tempo_transform": round(final_t_trans, 2),
                 "mem_pico_medio_MB": round(avg_peak, 2),
-                "num_linhas": linhas,
             }
         )
 
@@ -100,14 +91,11 @@ def benchmark_polars(args: ProcessArgs, n_repeats: int = 3):
     return df_resultados.sort_values("tempo_total_medio")
 
 
-# Exemplo de uso:
 if __name__ == "__main__":
-    # Certifique-se de passar os dtypes corretos para o Polars no CONFIG
-    # Se CONFIG["dtypes_polars"] não existir, crie ou use o genérico se compatível
     args_polars = ProcessArgs(
         filepaths=CONFIG["filepaths"],
         columns=CONFIG["columns"],
-        dtypes=CONFIG["dtypes_polars"],  # <--- Importante: Tipos Polars
+        dtypes=CONFIG["dtypes_polars"],
         replace=CONFIG["replace"],
     )
 

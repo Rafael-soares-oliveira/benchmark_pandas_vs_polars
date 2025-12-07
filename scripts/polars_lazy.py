@@ -1,27 +1,24 @@
 import polars as pl
-from scripts.utils import ProcessArgs
 import time
+from scripts.utils import ProcessArgs
 
 
 def polars_lazy(args: ProcessArgs) -> tuple[pl.DataFrame, float, float]:
 
-    # 1. Definição do Plano de Execução (LazyFrame)
-    # Nenhuma leitura acontece aqui. Apenas montamos o grafo de execução.
+    # 1. Definição do Grafo (Setup)
     t0 = time.time()
+
+    # Gera expressões: pl.col("ANO").alias("ano"), pl.col("MUNICIPIO").alias("municipio")...
+    cols_vinculos = [pl.col(c).alias(c.lower()) for c in args.columns["vinculos"]]
+
     lf = pl.scan_csv(
         args.filepaths["vinculos"],
         separator=";",
         decimal_comma=True,
         schema_overrides=args.dtypes["vinculos"],  # type: ignore
-    )
+    ).select(cols_vinculos)
 
-    # Seleção de colunas (Projection Pushdown)
-    # Convertemos as colunas de entrada para minúsculo para bater com o rename acima
-    lf = lf.rename({c: c.lower() for c in lf.collect_schema().names()})
-    target_cols = [c.lower() for c in args.columns["vinculos"]]
-    lf = lf.select(target_cols)
-
-    # 2. Leitura Lazy das Tabelas Auxiliares
+    # --- LEITURA AUXILIARES ---
     lf_cnae = pl.scan_csv(
         args.filepaths["cnae"],
         separator=";",
@@ -36,29 +33,37 @@ def polars_lazy(args: ProcessArgs) -> tuple[pl.DataFrame, float, float]:
 
     t1 = time.time()
 
-    # 3. Transformações
+    # Prepara dicionários
+    map_tamestab = args.replace["tamestab"]
+    map_escolaridade = args.replace["gr_instrucao"]
+
+    # 3. Transformações na Tabela Fato
     lf = lf.with_columns(
         pl.col("rem_dez_r$").alias("rendimento_dezembro"),
-        # Cast para String é necessário pois as chaves do args.config são strings ("2", "3")
         pl.col("tamestab")
-        .cast(pl.String)
-        .replace(args.replace["tamestab"])  # Mapeamento via dicionário
+        .replace(map_tamestab)
+        .cast(pl.Categorical)
         .alias("numero_funcionarios"),
         pl.col("gr_instrucao")
-        .cast(pl.String)
-        .replace(args.replace["gr_instrucao"])
+        .replace(map_escolaridade)
+        .cast(pl.Categorical)
         .alias("escolaridade"),
+        pl.col("clas_cnae_20").cast(pl.Int32),
+        pl.col("municipio").cast(pl.Int32),
     )
 
-    # Limpeza auxiliares
-    lf_cnae = lf_cnae.with_columns(
-        pl.col("cod_classe").str.replace_all(r"[.-]", "").cast(pl.Int32)
-    )
-    lf_mun = lf_mun.with_columns(
-        (pl.col("cod_ibge") // 10).cast(pl.Int32).alias("cod_ibge")
+    # 4. Limpeza e Preparação das Auxiliares
+    lf_cnae = lf_cnae.select(
+        pl.col("cod_classe").str.replace_all(r"[.-]", "").cast(pl.Int32),
+        pl.col("denom_classe"),
     )
 
-    # 4. Joins
+    lf_mun = lf_mun.select(
+        (pl.col("cod_ibge") // 10).cast(pl.Int32).alias("cod_ibge"),
+        pl.col("municipio").alias("nome_municipio"),
+    )
+
+    # 5. Joins
     lf = lf.join(lf_cnae, left_on="clas_cnae_20", right_on="cod_classe", how="left")
 
     # Lógica Condicional (Case When)
@@ -68,24 +73,26 @@ def polars_lazy(args: ProcessArgs) -> tuple[pl.DataFrame, float, float]:
         .when((pl.col("clas_cnae_20") == 999) & pl.col("denom_classe").is_null())
         .then(pl.lit("Atividade não classificada"))
         .otherwise(pl.col("denom_classe"))
+        .cast(pl.Categorical)  # Otimização de memória
         .alias("denom_classe")
     )
 
     lf = lf.join(lf_mun, left_on="municipio", right_on="cod_ibge", how="left")
 
-    # Select e Rename Final
+    # 6. Seleção Final
     cols_finais = [
         "ano",
         "rendimento_dezembro",
         "numero_funcionarios",
         "escolaridade",
         "denom_classe",
-        "municipio_right",
+        "nome_municipio",
     ]
-    lf = lf.select(cols_finais).rename({"municipio_right": "municipios"})
 
-    # 5. Materialização (Streaming)
-    # Aqui a mágica acontece: processa em chunks para não estourar a RAM
+    lf = lf.select(cols_finais)
+
+    # 7. Materialização (Ação Real)
+    # O engine streaming processa em chunks, permitindo lidar com dados maiores que a RAM
     df_final = lf.collect(engine="streaming")
 
     t2 = time.time()

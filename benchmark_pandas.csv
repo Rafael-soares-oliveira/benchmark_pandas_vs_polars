@@ -1,5 +1,9 @@
-engine , copy_on_write, tempo_total_medio, tempo_leitura_ultimo, tempo_transform_ultimo, mem_pico_medio_MB, num_linhas
-pyarrow, True         ,             69.86,                 3.97,                  64.09,           3871.92,   30210541
-pyarrow, False        ,             78.19,                 4.55,                  70.52,           7983.21,   30210541
-None   , False        ,             83.45,                12.63,                  67.91,           5806.63,   30210541
-None   , True         ,             84.96,                12.81,                  74.16,           3846.45,   30210541
+engine,copy_on_write,dtype_backend,tempo_total_medio,tempo_leitura,tempo_transform,mem_pico_medio_MB
+pyarrow,True,numpy_nullable,23.78,5.08,16.37,5880.2
+pyarrow,True,pyarrow,23.98,4.65,17.06,3512.92
+pyarrow,False,pyarrow,25.69,4.6,18.85,4370.69
+pyarrow,False,numpy_nullable,28.88,5.44,19.09,3653.28
+None,True,pyarrow,31.85,12.2,17.35,2303.52
+None,False,pyarrow,36.82,13.52,19.78,4579.84
+None,True,numpy_nullable,40.84,13.74,27.26,2425.16
+None,False,numpy_nullable,43.77,13.5,26.84,4726.6

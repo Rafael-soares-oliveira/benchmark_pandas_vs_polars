@@ -11,9 +11,11 @@ def benchmark_pandas(args: ProcessArgs, n_repeats: int = 3):
     resultados = []
     engines = [None, "pyarrow"]
     cows = [False, True]
+    dtype_backend = ["numpy_nullable", "pyarrow"]
 
     # 1. WARM-UP (Aquecimento)
-    # Lê o arquivo uma vez sem salvar métricas para garantir que o SO colocou o CSV em cache
+    # Lê o arquivo uma vez sem salvar métricas para garantir que o Sistema Operacional
+    # colocou o CSV em cache
     print(">>> Realizando Warm-up (carregando cache do SO)...")
     try:
         # Executa uma leitura simples
@@ -21,13 +23,15 @@ def benchmark_pandas(args: ProcessArgs, n_repeats: int = 3):
     except Exception:
         pass
 
-    for engine, cow in itertools.product(engines, cows):
-        print(f"\n--- Testando: Engine={engine} | CoW={cow} ---")
+    for engine, dtype_backend, cow in itertools.product(engines, dtype_backend, cows):
+        print(
+            f"\n--- Testando: Engine={engine} | CoW={cow} | dtype_backend={dtype_backend} ---"
+        )
 
         tempos_totais = []
         picos_memoria = []
 
-        # Executa N vezes para diluir ruído
+        # Executa N vezes para diminuir ruído
         for i in range(n_repeats):
             # Limpeza pré-execução
             gc.collect()
@@ -40,7 +44,7 @@ def benchmark_pandas(args: ProcessArgs, n_repeats: int = 3):
 
             # Execução Monitorada
             mem_series, (df, t_load, t_trans) = memory_usage(
-                (pandas_etl, (args, engine, cow), {}),  # type: ignore
+                (pandas_etl, (args, engine, dtype_backend, cow), {}),  # type: ignore
                 interval=0.1,
                 timeout=None,
                 retval=True,
@@ -55,7 +59,6 @@ def benchmark_pandas(args: ProcessArgs, n_repeats: int = 3):
 
             # Só precisamos dos detalhes da última rodada para o relatório
             if i == n_repeats - 1:
-                linhas = len(df)
                 final_t_load = t_load
                 final_t_trans = t_trans
 
@@ -71,24 +74,22 @@ def benchmark_pandas(args: ProcessArgs, n_repeats: int = 3):
 
         resultados.append(
             {
-                "engine": str(engine),  # str para evitar erro no sort se for None
+                "engine": str(engine),
                 "copy_on_write": cow,
+                "dtype_backend": dtype_backend,
                 "tempo_total_medio": round(avg_time, 2),
-                "tempo_leitura_ultimo": round(
-                    final_t_load, 2
-                ),  # Leitura costuma ser estável
-                "tempo_transform_ultimo": round(final_t_trans, 2),
+                "tempo_leitura": round(final_t_load, 2),
+                "tempo_transform": round(final_t_trans, 2),
                 "mem_pico_medio_MB": round(avg_peak, 2),
-                "num_linhas": linhas,
             }
         )
 
     df_resultados = pd.DataFrame(resultados)
+    df["engine"] = df["engine"].fillna("Standard (C)")
 
     return df_resultados.sort_values("tempo_total_medio")
 
 
-# Exemplo de uso:
 if __name__ == "__main__":
     args_pandas = ProcessArgs(
         filepaths=CONFIG["filepaths"],
@@ -99,5 +100,4 @@ if __name__ == "__main__":
     df_resultados = benchmark_pandas(args_pandas)
     print(df_resultados)
 
-    # Opcional: salvar em CSV para análise posterior
     df_resultados.to_csv("benchmark_pandas.csv", index=False)
