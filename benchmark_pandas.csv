@@ -1,0 +1,5 @@
+engine , copy_on_write, tempo_total_medio, tempo_leitura_ultimo, tempo_transform_ultimo, mem_pico_medio_MB, num_linhas
+pyarrow, True         ,             69.86,                 3.97,                  64.09,           3871.92,   30210541
+pyarrow, False        ,             78.19,                 4.55,                  70.52,           7983.21,   30210541
+None   , False        ,             83.45,                12.63,                  67.91,           5806.63,   30210541
+None   , True         ,             84.96,                12.81,                  74.16,           3846.45,   30210541

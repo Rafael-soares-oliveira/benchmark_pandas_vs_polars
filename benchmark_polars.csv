@@ -1,0 +1,3 @@
+strategy               , tempo_total_medio, tempo_leitura_ultimo, tempo_transform_ultimo, mem_pico_medio_MB, num_linhas
+Polars Eager           ,             25.35,                 3.98,                  37.3 ,           4742.64,   30210541
+Polars Lazy (Streaming),             41.86,                 0.0 ,                  61.43,           3264.4 ,   30210541
